@@ -348,6 +348,8 @@ CREATE TABLE IF NOT EXISTS interview_evaluation (
   strengths     CLOB,
   weaknesses    CLOB,
   suggestions   CLOB,
+  -- 逐题复盘 JSON 数组（题面、原话摘录、单题分、点评、建议）；历史评估为 NULL
+  question_reviews CLOB,
   model         VARCHAR(64),
   created_at    TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uk_evaluation_session UNIQUE (session_id)
@@ -362,3 +364,7 @@ CREATE TABLE IF NOT EXISTS interview_evaluation_dimension (
   comment    CLOB,
   CONSTRAINT uk_evaluation_dim UNIQUE (session_id, dim_code)
 );
+
+-- 已有库补列：CREATE TABLE IF NOT EXISTS 不会修改已存在的表，
+-- 所以新列必须单独 ALTER 一次，否则老数据库启动后 JPA 找不到 question_reviews。
+ALTER TABLE interview_evaluation ADD COLUMN IF NOT EXISTS question_reviews CLOB;
