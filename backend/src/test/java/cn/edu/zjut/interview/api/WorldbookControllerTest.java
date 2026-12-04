@@ -8,6 +8,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -33,8 +34,9 @@ class WorldbookControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[*].code", containsInAnyOrder("java", "frontend")))
-                .andExpect(jsonPath("$[0].entryCount").value(4))
-                .andExpect(jsonPath("$[1].entryCount").value(4))
+                // 语料扩充后条目数会变，这里只要求「至少含岗位背景那几条」
+                .andExpect(jsonPath("$[0].entryCount", greaterThanOrEqualTo(4)))
+                .andExpect(jsonPath("$[1].entryCount", greaterThanOrEqualTo(4)))
                 // 列表不吐条目正文
                 .andExpect(jsonPath("$[0].entries").doesNotExist());
     }
@@ -45,7 +47,7 @@ class WorldbookControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("java"))
                 .andExpect(jsonPath("$.name").isNotEmpty())
-                .andExpect(jsonPath("$.entries", hasSize(4)))
+                .andExpect(jsonPath("$.entries", hasSize(greaterThanOrEqualTo(4))))
                 .andExpect(jsonPath("$.entries[0].key").value("company"))
                 .andExpect(jsonPath("$.entries[0].activationType").value("always"))
                 .andExpect(jsonPath("$.entries[0].content").isNotEmpty())

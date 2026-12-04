@@ -3,6 +3,7 @@ package cn.edu.zjut.interview.service;
 import cn.edu.zjut.interview.domain.InterviewQuestion;
 import cn.edu.zjut.interview.domain.InterviewSession;
 import cn.edu.zjut.interview.dto.FreeStateView;
+import cn.edu.zjut.interview.question.QuestionType;
 import cn.edu.zjut.interview.repository.InterviewQuestionRepository;
 import cn.edu.zjut.interview.repository.InterviewSessionRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -160,13 +161,13 @@ public class FreeInterviewService {
         block.append("本场面试岗位：").append(progress.jobName())
                 .append("（job_code=").append(progress.jobCode()).append("）。\n");
         block.append("当前题目（第 ").append(progress.askedCount()).append(" / ")
-                .append(progress.questionCount()).append(" 题，知识点 ").append(question.getKp())
+                .append(progress.questionCount()).append(" 题，知识点 ").append(question.getKpCode())
                 .append("，难度 ").append(question.getDifficulty())
-                .append("，类型 ").append(question.getType()).append("）：\n");
-        block.append(question.getText()).append("\n");
-        if (question.getReference() != null && !question.getReference().isBlank()) {
+                .append("，类型 ").append(QuestionType.labelOf(question.getTypeCode())).append("）：\n");
+        block.append(question.getQuestionText()).append("\n");
+        if (question.getReferenceAnswer() != null && !question.getReferenceAnswer().isBlank()) {
             block.append("参考要点（只给你自己看，不要说“题库”“要点”这类词）：")
-                    .append(question.getReference()).append("\n");
+                    .append(question.getReferenceAnswer()).append("\n");
         }
         List<String> followUps = followUps(question);
         if (!followUps.isEmpty()) {
@@ -243,7 +244,8 @@ public class FreeInterviewService {
     private FreeStateView toView(FreeProgress progress) {
         InterviewQuestion q = progress.question();
         FreeStateView.QuestionView question = q == null ? null : new FreeStateView.QuestionView(
-                q.getId(), q.getKp(), q.getType(), q.getDifficulty(), q.getText());
+                q.getId(), q.getKpCode(), QuestionType.labelOf(q.getTypeCode()),
+                q.getDifficulty(), q.getQuestionText());
         return new FreeStateView(progress.active(), progress.jobCode(), progress.jobName(),
                 progress.askedCount(), progress.questionCount(), question);
     }

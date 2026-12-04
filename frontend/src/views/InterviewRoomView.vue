@@ -285,18 +285,18 @@ const isScript = computed(() => store.session.mode === "script");
  */
 const remoteQuestions = ref<Question[]>([]);
 
-/** 后端题 → 房间内部使用的 {@link Question} 形状（字段一一对应，只做 id 类型适配）。 */
+/** 后端题 → 房间内部使用的 {@link Question} 形状（字段一一对应，只做 id/label 适配）。 */
 function toLocalQuestion(item: QuestionItem): Question {
   return {
     // 本地题池的 id 是字符串，后端给的是自增主键，统一转成字符串保持形状一致
     id: item.code || String(item.id),
     jobId: item.jobCode,
-    kp: item.kp ?? "",
-    type: item.type ?? "",
+    kp: item.kpCode ?? "",
+    type: item.typeLabel,
     difficulty: item.difficulty ?? "中等",
     text: item.text,
     reference: item.reference ?? "",
-    followUps: item.followUps ?? [],
+    followUps: item.followUps,
   };
 }
 
@@ -316,6 +316,7 @@ async function loadQuestions(jobId: string): Promise<void> {
   }
 }
 
+/** 题库：先按知识点偏好排序。剧本面试截取 settings.questionCount 道，自由面试用整份循环 */
 const questionPool = computed(() => {
   const all = remoteQuestions.value.length
     ? remoteQuestions.value

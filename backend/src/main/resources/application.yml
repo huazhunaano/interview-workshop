@@ -12,7 +12,8 @@ app:
   # CharacterCardService 里另有一条「上一级目录」兜底，两种工作目录都能命中。
   characters-dir: game_data/characters
   # 世界书目录（issue #1 世界书半）：每个 .yml/.yaml 一本书，文件名即 code。
-  # 启动时扫描入库 worldbook_book / worldbook_entry；解析失败的跳过，不影响启动。
+  # 启动时扫描入库 worldbook_book / worldbook_entry，供 /api/worldbooks 查询与提示词注入；
+  # 解析失败的跳过，不影响启动。相对工作目录解析，WorldbookLoader 里另有「上一级目录」兜底。
   worldbooks-dir: game_data/worldbooks
   llm:
     base-url: https://api.deepseek.com
@@ -57,7 +58,7 @@ spring:
       schema-locations: classpath:schema-h2.sql
       # data-h2.sql: 角色卡 + 用户身份；scripts-h2.sql: 剧本 + 章节（scripts-h2.sql 是种子数据的另一半，
       # 健康检查里的 interview_script / interview_chapter 计数来自它）；
-      # questions-h2.sql: 自由面试题库（issue #11，按岗位随机抽题）
+      # questions-h2.sql: 岗位题库（issue #1 题库半；按 code MERGE、可重复执行，自由面试也从这里抽题）
       data-locations: classpath:data-h2.sql,classpath:scripts-h2.sql,classpath:questions-h2.sql
       continue-on-error: false
       encoding: UTF-8

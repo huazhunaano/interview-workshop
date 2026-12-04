@@ -26,6 +26,7 @@ import cn.edu.zjut.interview.prompt.InterviewPlan;
 import cn.edu.zjut.interview.prompt.MemoryBuilder;
 import cn.edu.zjut.interview.prompt.PlayerIdentityPrompt;
 import cn.edu.zjut.interview.prompt.PromptAssembler;
+import cn.edu.zjut.interview.question.QuestionType;
 import cn.edu.zjut.interview.repository.InterviewChapterRepository;
 import cn.edu.zjut.interview.repository.InterviewMessageRepository;
 import cn.edu.zjut.interview.repository.InterviewScriptRepository;
@@ -655,10 +656,10 @@ public class ChatService {
         } else {
             Map<String, Object> question = new LinkedHashMap<>();
             question.put("id", free.question().getId());
-            question.put("kp", free.question().getKp());
-            question.put("type", free.question().getType());
+            question.put("kp", free.question().getKpCode());
+            question.put("type", QuestionType.labelOf(free.question().getTypeCode()));
             question.put("difficulty", free.question().getDifficulty());
-            question.put("text", free.question().getText());
+            question.put("text", free.question().getQuestionText());
             payload.put("question", question);
         }
         return payload;

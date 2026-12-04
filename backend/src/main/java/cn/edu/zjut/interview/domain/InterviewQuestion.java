@@ -7,13 +7,14 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-import java.time.LocalDateTime;
-
 /**
- * 面试题库，对应 DDL {@code interview_question}（本项目扩展）。
+ * 岗位题库的一道题，对应 DDL {@code interview_question}（本项目扩展，课设指标 ①）。
  *
- * <p>自由面试不再用写死的人设随便聊：面试官先问候选人想面什么岗位，
- * 再从这里按 {@code job_code} 随机抽题，围绕题目自然交流。
+ * <p>和 {@link KnowledgeDoc} 的分工：知识文档是「资料」，切片段后检索注入，供模型参考；
+ * 这里是「提问」，驱动面试流程本身。两者不互相替代，也别把题目塞进知识库语料里。
+ *
+ * <p>{@code code} 是跨重启稳定的业务标识（如 {@code java-jvm-01}），种子脚本按它 MERGE，
+ * 所以加了唯一约束；{@code followUps} 存 JSON 数组字符串，读出时再还原成列表。
  */
 @Entity
 @Table(name = "interview_question")
@@ -24,42 +25,42 @@ public class InterviewQuestion {
     @Column(name = "id")
     private Long id;
 
-    /** 稳定业务编码（种子数据用它做幂等 MERGE 的 KEY）。 */
-    @Column(name = "code", length = 32, nullable = false, unique = true)
+    @Column(name = "code", length = 64, nullable = false, unique = true)
     private String code;
 
+    /** 岗位编码，与 {@code interview_script.job_code}、建场次请求的 jobId 同一套值（java / frontend）。 */
     @Column(name = "job_code", length = 32, nullable = false)
     private String jobCode;
 
-    /** 知识点编码，与前端 {@code data/jobs.ts} 的 knowledgePoints.id 同一口径。 */
-    @Column(name = "kp", length = 32)
-    private String kp;
+    /** 知识点编码，与前端岗位画像的 knowledgePoints[].id 对齐（jvm / concurrent / vue …）。 */
+    @Column(name = "kp_code", length = 32)
+    private String kpCode;
 
-    @Column(name = "type", length = 32)
-    private String type;
+    /** technical / project / scenario / behavior，接口的 {@code ?type=} 按它过滤。 */
+    @Column(name = "type_code", length = 32, nullable = false)
+    private String typeCode;
 
+    /** 中文档位（简单 / 中等 / 较难），直接展示给用户，不做枚举映射。 */
     @Column(name = "difficulty", length = 16)
     private String difficulty;
 
-    @Column(name = "text", columnDefinition = "CLOB", nullable = false)
-    private String text;
+    @Column(name = "question_text", columnDefinition = "CLOB", nullable = false)
+    private String questionText;
 
-    /** 参考要点：只进 prompt，不给候选人和前端看。 */
-    @Column(name = "reference", columnDefinition = "CLOB")
-    private String reference;
+    @Column(name = "reference_answer", columnDefinition = "CLOB")
+    private String referenceAnswer;
 
-    /** 备选追问，JSON 数组字符串。 */
+    /** 追问提示，JSON 数组字符串；为空表示没有预备追问。 */
     @Column(name = "follow_ups", columnDefinition = "CLOB")
     private String followUps;
 
-    @Column(name = "enabled")
-    private Boolean enabled = Boolean.TRUE;
-
+    /** 同一岗位内的展示顺序，小的在前；相同则按 id。 */
     @Column(name = "sort_order")
     private Integer sortOrder = 0;
 
-    @Column(name = "created_at", columnDefinition = "TIMESTAMP")
-    private LocalDateTime createdAt;
+    /** 停用的题不进接口返回，但数据保留，避免临时下架还得删。 */
+    @Column(name = "enabled", nullable = false)
+    private Boolean enabled = Boolean.TRUE;
 
     public Long getId() {
         return id;
@@ -85,20 +86,20 @@ public class InterviewQuestion {
         this.jobCode = jobCode;
     }
 
-    public String getKp() {
-        return kp;
+    public String getKpCode() {
+        return kpCode;
     }
 
-    public void setKp(String kp) {
-        this.kp = kp;
+    public void setKpCode(String kpCode) {
+        this.kpCode = kpCode;
     }
 
-    public String getType() {
-        return type;
+    public String getTypeCode() {
+        return typeCode;
     }
 
-    public void setType(String type) {
-        this.type = type;
+    public void setTypeCode(String typeCode) {
+        this.typeCode = typeCode;
     }
 
     public String getDifficulty() {
@@ -109,20 +110,20 @@ public class InterviewQuestion {
         this.difficulty = difficulty;
     }
 
-    public String getText() {
-        return text;
+    public String getQuestionText() {
+        return questionText;
     }
 
-    public void setText(String text) {
-        this.text = text;
+    public void setQuestionText(String questionText) {
+        this.questionText = questionText;
     }
 
-    public String getReference() {
-        return reference;
+    public String getReferenceAnswer() {
+        return referenceAnswer;
     }
 
-    public void setReference(String reference) {
-        this.reference = reference;
+    public void setReferenceAnswer(String referenceAnswer) {
+        this.referenceAnswer = referenceAnswer;
     }
 
     public String getFollowUps() {
@@ -133,14 +134,6 @@ public class InterviewQuestion {
         this.followUps = followUps;
     }
 
-    public Boolean getEnabled() {
-        return enabled;
-    }
-
-    public void setEnabled(Boolean enabled) {
-        this.enabled = enabled;
-    }
-
     public Integer getSortOrder() {
         return sortOrder;
     }
@@ -149,11 +142,11 @@ public class InterviewQuestion {
         this.sortOrder = sortOrder;
     }
 
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
+    public Boolean getEnabled() {
+        return enabled;
     }
 
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
+    public void setEnabled(Boolean enabled) {
+        this.enabled = enabled;
     }
 }

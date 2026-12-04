@@ -2,6 +2,7 @@ package cn.edu.zjut.interview.api;
 
 import cn.edu.zjut.interview.domain.InterviewQuestion;
 import cn.edu.zjut.interview.dto.QuestionView;
+import cn.edu.zjut.interview.question.JobCodes;
 import cn.edu.zjut.interview.question.QuestionType;
 import cn.edu.zjut.interview.repository.InterviewQuestionRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -19,36 +20,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 岗位题库只读接口（课设指标 ① / issue #1 的「题库」部分）。
+ * 岗位题库只读接口（issue #1 的「题库」部分）。
  *
- * <pre>
- * GET /api/questions?jobCode=java&amp;type=technical&amp;limit=20&amp;offset=0
- * </pre>
+ * <p>题目原本只写在前端 {@code mock.ts}，后端看不到也加不了；这个接口把题库变成可维护的数据，
+ * 前端面试房间改为从这里取题（取不到时仍回退本地题库，保证断网还能演示）。
  *
- * <p>为什么要有这个接口：题目原先只写在前端 {@code data/questions.ts}，后端看不到也改不了，
- * 验收要求的「访问 /api/questions 返回不少于 20 题」无从满足。有了它题库才变成可维护的数据。
- *
- * <p>错误语义（都用中文，前端的 {@code readError} 直接展示）：
- * <ul>
- *   <li>缺 {@code jobCode} → 400（不返回整库，避免调用方误拿全量数据）</li>
- *   <li>未知 {@code type} → 400 并列出可选取值</li>
- *   <li>岗位没录题 → 200 + 空数组（「这个岗位还没题」是正常状态，不是接口不存在）</li>
- * </ul>
- *
- * <p>{@code limit} 默认 20、上限 100。默认值取 20 是因为 issue 的验收口径就是
- * 「每个岗位不少于 20 题」，不传参也该拿到够展示的量；上限 100 防止前端一次把整库拉走。
+ * <p>错误语义：{@code jobCode} 缺失或空白 → 400；{@code type} 不是四种题型之一 → 400（中文提示）。
+ * 岗位没有题时返回空数组而不是 404 —— 「这个岗位还没录题」是正常状态，不是接口不存在。
  */
 @RestController
 @RequestMapping("/api")
 public class QuestionController {
 
-    private static final Logger log = LoggerFactory.getLogger(QuestionController.class);
-
-    /** 不传 limit 时的条数：对齐 issue #1 的「每岗位 ≥20 题」验收口径。 */
+    /** 不传 limit 时给 20 道：issue #1 的验收要求就是「每个岗位 ≥20 题」。 */
     private static final int DEFAULT_LIMIT = 20;
-
-    /** 上限：题库真的过千时再改成游标分页。 */
+    /** 上限防止前端一次把整库拉走；题量真的过千时再改成游标分页。 */
     private static final int MAX_LIMIT = 100;
+
+    private static final Logger log = LoggerFactory.getLogger(QuestionController.class);
 
     private final InterviewQuestionRepository repository;
     private final ObjectMapper objectMapper;
@@ -61,17 +50,15 @@ public class QuestionController {
     /**
      * 按岗位取题。
      *
-     * @param jobCode 岗位编码（java / frontend），必填
+     * @param jobCode 岗位编码，必填；{@code java} / {@code java-backend} 等常见写法都折到标准值
      * @param type    题型，可选；英文 code 或中文标签都认
      * @param limit   返回条数，默认 20、最多 100
-     * @param offset  跳过的条数，默认 0；与 limit 配合做简单分页
      */
     @GetMapping("/questions")
     public List<QuestionView> list(
             @RequestParam(name = "jobCode", required = false) String jobCode,
             @RequestParam(name = "type", required = false) String type,
-            @RequestParam(name = "limit", required = false) Integer limit,
-            @RequestParam(name = "offset", required = false) Integer offset) {
+            @RequestParam(name = "limit", required = false) Integer limit) {
 
         if (jobCode == null || jobCode.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "jobCode 不能为空（例：java）");
@@ -84,32 +71,21 @@ public class QuestionController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
 
-        String code = jobCode.trim();
-        // 库列存中文标签，所以按题型过滤时传的是 label 而不是 code
+        String code = JobCodes.normalize(jobCode);
         List<InterviewQuestion> rows = questionType == null
                 ? repository.findByJobCodeAndEnabledTrueOrderBySortOrderAscIdAsc(code)
-                : repository.findByJobCodeAndTypeAndEnabledTrueOrderBySortOrderAscIdAsc(
-                        code, questionType.label());
+                : repository.findByJobCodeAndTypeCodeAndEnabledTrueOrderBySortOrderAscIdAsc(
+                        code, questionType.code());
 
-        int size = limit == null || limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, MAX_LIMIT);
-        int from = offset == null || offset < 0 ? 0 : Math.min(offset, rows.size());
-        int to = Math.min(from + size, rows.size());
-
-        List<QuestionView> views = new ArrayList<>(to - from);
-        for (InterviewQuestion row : rows.subList(from, to)) {
+        int size = Math.min(limit == null || limit <= 0 ? DEFAULT_LIMIT : limit, MAX_LIMIT);
+        List<QuestionView> views = new ArrayList<>(Math.min(rows.size(), size));
+        for (InterviewQuestion row : rows.subList(0, Math.min(rows.size(), size))) {
             views.add(QuestionView.of(row, parseFollowUps(row)));
         }
-        log.debug("[Question] jobCode={} type={} → {} / {} 题", code,
-                questionType == null ? "-" : questionType.code(), views.size(), rows.size());
         return views;
     }
 
-    /**
-     * {@code follow_ups} 是 JSON 数组字符串。
-     *
-     * <p>脏数据只影响这一条（返回空列表并不让它整份 500）：题库是人工维护的，
-     * 一条手滑写坏的 JSON 不该让「题库页打不开」。
-     */
+    /** follow_ups 是 JSON 数组字符串；脏数据只影响这一条，不让整个列表 500。 */
     private List<String> parseFollowUps(InterviewQuestion question) {
         String json = question.getFollowUps();
         if (json == null || json.isBlank()) {

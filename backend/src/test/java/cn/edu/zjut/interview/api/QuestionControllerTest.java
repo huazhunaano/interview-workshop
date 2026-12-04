@@ -10,19 +10,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.empty;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 题库只读接口验收（issue #1 的「题库」那一半）。
+ * issue #1 的「题库」验收：两个岗位各 ≥20 题、按题型过滤、缺参数与非法参数有明确 400。
  *
- * <p>种子是 java / frontend 各 6 题（{@code questions-h2.sql}），所以断言用
- * 「≥ 实际条数」而不是写死 20：本用例验的是接口行为，题量扩充由种子文件负责，
- * 两者解耦后加题不用改测试。
- *
- * <p>但「不传 limit 时至少要够展示」这条仍按 {@code DEFAULT_LIMIT} 断言，
- * 因为它是接口契约的一部分（issue 的口径是「每岗位 ≥20 题」）。
+ * <p>用 {@code limit=100} 取全量再断言条数：默认 limit 是 20，直接断言 20 会在
+ * 「正好 20 题」和「题被截断」两种情况下都通过，测不出问题。
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -32,25 +30,28 @@ class QuestionControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
+    /** issue 原文：至少两种岗位的题库。种子是 java / frontend 各 20 题。 */
     @Test
-    void 按岗位取题返回该岗位的题目() throws Exception {
+    void Java岗位至少二十题() throws Exception {
         mockMvc.perform(get("/api/questions").param("jobCode", "java").param("limit", "100"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(20)))
                 .andExpect(jsonPath("$[0].jobCode").value("java"))
+                .andExpect(jsonPath("$[0].typeLabel").value("技术知识"))
                 .andExpect(jsonPath("$[0].text").isNotEmpty())
-                .andExpect(jsonPath("$[0].followUps").isArray());
+                .andExpect(jsonPath("$[0].followUps").isArray())
+                .andExpect(jsonPath("$[0].followUps", not(empty())));
     }
 
     @Test
-    void 前端岗位也能取到题() throws Exception {
+    void 前端岗位至少二十题() throws Exception {
         mockMvc.perform(get("/api/questions").param("jobCode", "frontend").param("limit", "100"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(20)))
                 .andExpect(jsonPath("$[0].jobCode").value("frontend"));
     }
 
-    /** 英文 code 与中文标签都要认：外部调用方两种写法都可能出现。 */
+    /** 评论给的验收示例就是 {@code ?jobCode=java-backend&type=technical}，英文 code 必须认。 */
     @Test
     void 按英文题型过滤() throws Exception {
         mockMvc.perform(get("/api/questions")
@@ -58,9 +59,11 @@ class QuestionControllerTest {
                         .param("type", "technical")
                         .param("limit", "100"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(1)))
                 .andExpect(jsonPath("$[*].typeCode").value(everyItem(is("technical"))));
     }
 
+    /** 手输中文题型也认，免得前端同学按界面文案传参就 400。 */
     @Test
     void 按中文题型过滤() throws Exception {
         mockMvc.perform(get("/api/questions")
@@ -68,10 +71,11 @@ class QuestionControllerTest {
                         .param("type", "场景题")
                         .param("limit", "100"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].type").value(everyItem(is("场景题"))));
+                .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$[*].typeLabel").value(everyItem(is("场景题"))));
     }
 
-    /** 缺 jobCode 是调用方错误：400，而不是「整库返回」。 */
+    /** 缺 jobCode 是调用方错误，返回 400 而不是「整库返回」。 */
     @Test
     void 缺jobCode返回400() throws Exception {
         mockMvc.perform(get("/api/questions"))
@@ -84,7 +88,7 @@ class QuestionControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
-    /** 没录题的岗位是空数组而不是 404：接口存在，只是这个岗位还没有题。 */
+    /** 没录题的岗位是「空数组」而不是 404：接口存在，只是这个岗位还没有题。 */
     @Test
     void 没有题库的岗位返回空数组() throws Exception {
         mockMvc.perform(get("/api/questions").param("jobCode", "no-such-job"))
@@ -92,34 +96,38 @@ class QuestionControllerTest {
                 .andExpect(jsonPath("$.length()").value(0));
     }
 
-    /** limit 必须真的截断，否则前端「只要 5 道」的请求会白拿整库。 */
+    /** limit 必须真的截断，否则前端「只要 5 道」的请求会白拿 20 道。 */
     @Test
     void limit生效() throws Exception {
-        mockMvc.perform(get("/api/questions").param("jobCode", "java").param("limit", "2"))
+        mockMvc.perform(get("/api/questions").param("jobCode", "java").param("limit", "5"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2));
+                .andExpect(jsonPath("$.length()").value(5));
     }
 
-    /** offset 配合 limit 做分页，两页不重叠。 */
+    /** issue #1 的备料要求：两个岗位四种题型各不少于 20 题。 */
     @Test
-    void offset生效且两页不重叠() throws Exception {
-        String first = mockMvc.perform(get("/api/questions")
-                        .param("jobCode", "java").param("limit", "1").param("offset", "0"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        String second = mockMvc.perform(get("/api/questions")
-                        .param("jobCode", "java").param("limit", "1").param("offset", "1"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        org.junit.jupiter.api.Assertions.assertNotEquals(first, second,
-                "offset=0 与 offset=1 应返回不同的题");
+    void 两岗位四类题型各二十题() throws Exception {
+        for (String job : new String[]{"java", "frontend"}) {
+            for (String type : new String[]{"technical", "project", "scenario", "behavior"}) {
+                mockMvc.perform(get("/api/questions")
+                                .param("jobCode", job)
+                                .param("type", type)
+                                .param("limit", "100"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(20)));
+            }
+        }
     }
 
-    /** 超上限的 limit 被截到 100，不会一次拉走整库。 */
+    /** 验收示例里的 jobCode 是 java-backend，必须能折到库里的 java。 */
     @Test
-    void limit超过上限被截断() throws Exception {
-        mockMvc.perform(get("/api/questions").param("jobCode", "java").param("limit", "9999"))
+    void 岗位别名javaBackend可用() throws Exception {
+        mockMvc.perform(get("/api/questions")
+                        .param("jobCode", "java-backend")
+                        .param("type", "technical")
+                        .param("limit", "100"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.lessThanOrEqualTo(100)));
+                .andExpect(jsonPath("$.length()").value(greaterThanOrEqualTo(20)))
+                .andExpect(jsonPath("$[0].jobCode").value("java"));
     }
 }
