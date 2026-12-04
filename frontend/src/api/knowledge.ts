@@ -33,7 +33,7 @@ export interface KnowledgeHit {
   docId: number;
   docCode: string;
   docTitle: string;
-  /** 文档内片段序号（从 0 开始）：前端显示「第 N 段」并定位原文 */
+  /** 文档内片段序号（从 0 开始）：前端显示「第 N 段」并定位原文，与后端日志里的 chunk# 同一个值。 */
   chunkIndex: number;
   heading: string;
   text: string;
@@ -42,7 +42,7 @@ export interface KnowledgeHit {
   bm25Score: number;
 }
 
-/** 一篇文档的切块：导入后可检索的最小单位。 */
+/** 一篇文档的切块：位置 + 内容，导入后可检索的最小单位，供「切块预览」展示。 */
 export interface KnowledgeChunkView {
   chunkIndex: number;
   heading: string | null;
@@ -138,6 +138,28 @@ export async function reindexDoc(code: string): Promise<{ count: number }> {
     method: "POST",
   });
   return (await response.json()) as { count: number };
+}
+
+/**
+ * 上传一篇纯文本（.txt），后端按空行分段切块。
+ *
+ * 与 markdown 上传分成两个端点：切分规则不同，前端按文件后缀选函数。
+ */
+export async function uploadText(
+  code: string,
+  body: {
+    title?: string;
+    category?: string;
+    sourcePath?: string;
+    text: string;
+  },
+): Promise<ChunkSyncResult> {
+  const response = await request(`/api/knowledge/docs/${encodeURIComponent(code)}/text`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return (await response.json()) as ChunkSyncResult;
 }
 
 /** 删除文档（片段与向量由后端级联清理）。 */

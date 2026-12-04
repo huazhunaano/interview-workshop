@@ -13,10 +13,10 @@
 
 用法：
     python scripts/import_knowledge.py --dry-run          # 只看切分结果，不写库
-    python scripts/import_knowledge.py                     # 全量导入
+    python scripts/import_knowledge.py                     # 全量导入，不自动绑定任何角色
     python scripts/import_knowledge.py --force             # 忽略指纹强制重传
     python scripts/import_knowledge.py --role strict,expert  # 导入后挂到角色卡
-    python scripts/import_knowledge.py --seed-bindings     # 只写演示用的角色卡绑定（4 个角色各挂几本）
+    python scripts/import_knowledge.py --seed-bindings     # 只写演示用初始绑定，不导入文档（已有绑定不覆盖）
     python scripts/import_knowledge.py --selftest          # 只跑切分逻辑断言，不需要后端
 """
 
@@ -46,8 +46,9 @@ DEFAULT_API = "http://127.0.0.1:8080"
 # 检索侧「传了角色就只按挂载，且不再按岗位过滤」——没绑定就是空范围，所以四个角色
 # 都必须显式挂上语料，否则换到该角色的面试永远不会注入知识。
 # java / frontend 两类都挂：同一角色可能被两个岗位复用，范围不按岗位裁剪。
-# 覆盖式写入（不是合并）：种子的意义是可复现，
-# 合并会把历史上误勾的文档留下，演示时检索范围就不受控了。
+#
+# 只写「当前没有任何绑定」的角色：已有绑定说明用户选过，一律不动 ——
+# 否则用户解绑后重跑导入会被悄悄挂回去。
 SEED_BINDINGS = {
     # 严格技术面：JVM + Spring 两个高频考点
     "strict": ["java-jvm-memory", "java-spring-core"],
@@ -246,15 +247,35 @@ def merge_roles(api, role_codes, doc_codes):
         print(f"  角色 {role}：{len(existing)} → {len(merged)} 篇")
 
 
-def seed_bindings(api):
-    """覆盖式写入演示绑定。文档必须先导入，否则接口会 400「未知文档 code」。"""
-    print("写角色卡知识绑定：")
-    for role, codes in SEED_BINDINGS.items():
-        status, body = http_json("PUT", f"{api}/api/interviewers/{role}/knowledge", {"docCodes": codes})
+def seed_bindings(api, available_codes=None):
+    """首次导入时给演示角色建立初始绑定。
+
+    只处理「当前绑定为空」的角色：已经有绑定的角色说明用户选过，不能覆盖。
+    指定文档还没导入时跳过该角色，等下一次导入再补。
+
+    available_codes 为 None 时（只跑 --seed-bindings、不导入）现查库里的文档列表。
+    """
+    if available_codes is None:
+        status, body = http_json("GET", f"{api}/api/knowledge/docs")
+        if status != 200 or not isinstance(body, list):
+            raise SystemExit(f"读取文档列表失败：HTTP {status}")
+        available_codes = {doc.get("code") for doc in body if isinstance(doc, dict)}
+    print("初始绑定角色知识库：")
+    for role, wanted in SEED_BINDINGS.items():
+        codes = [c for c in wanted if c in available_codes]
+        if not codes:
+            continue
+        status, body = http_json("GET", f"{api}/api/interviewers/{role}/knowledge")
+        if status != 200:
+            raise SystemExit(f"读取角色绑定失败 {role}：HTTP {status}")
+        existing = body.get("docCodes", []) if isinstance(body, dict) else []
+        if existing:
+            print(f"  角色 {role} 已有绑定，跳过初始绑定")
+            continue
+        status, _ = http_json("PUT", f"{api}/api/interviewers/{role}/knowledge", {"docCodes": codes})
         if status not in (200, 204):
-            detail = body.get("detail") if isinstance(body, dict) else body
-            raise SystemExit(f"绑定失败 {role}：HTTP {status} {detail}")
-        print(f"  角色 {role} → {len(codes)} 篇：{', '.join(codes)}")
+            raise SystemExit(f"初始绑定失败 {role}：HTTP {status}")
+        print(f"  角色 {role} 初始绑定 {len(codes)} 篇：{', '.join(codes)}")
 
 
 def run_selftest():
@@ -302,7 +323,7 @@ def main():
     ap.add_argument("--api", default=os.environ.get("KNOWLEDGE_API", DEFAULT_API))
     ap.add_argument("--role", default="", help="导入后挂到这些角色卡（逗号分隔）")
     ap.add_argument("--seed-bindings", action="store_true",
-                    help="只写演示用的角色卡绑定（strict 2 本 / pressure 1 本），不导入文档")
+                    help="只写演示用的角色卡绑定，不导入文档（已有绑定不覆盖）")
     ap.add_argument("--force", action="store_true", help="忽略指纹，强制重传")
     ap.add_argument("--dry-run", action="store_true", help="只打印切分结果，不写库")
     ap.add_argument("--selftest", action="store_true", help="只跑切分自测")

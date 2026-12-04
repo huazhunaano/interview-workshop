@@ -51,7 +51,7 @@ class Bm25ScoreTest {
     void 命中词越集中得分越高() {
         List<RetrievalIndex.Doc> docs = List.of(
                 new RetrievalIndex.Doc(1L, 1L, "d0", "文档0", 0, "第1章", "垃圾回收器 G1 和 ZGC 的区别", null),
-                new RetrievalIndex.Doc(2L, 2L, "d1", "文档1", 0, "第2章", "顺带提一句收器的实现细节", null));
+                new RetrievalIndex.Doc(2L, 2L, "d1", "文档1", 1, "第2章", "顺带提一句收器的实现细节", null));
         RetrievalIndex index = new RetrievalIndex(docs, new float[docs.size()][], 4);
 
         Map<Integer, Double> scores = RetrievalService.bm25Scores(index, List.of(0, 1), "垃圾回收器");

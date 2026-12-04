@@ -41,8 +41,8 @@ app:
 
 spring:
   # 把 ResponseStatusException 的 reason 作为 RFC7807 的 detail 返回：
-  # 前端 readError 读 detail，才能显示「jobCode 不能为空（例：java）」这类具体中文，
-  # 否则只能拿到 "Bad Request"，用户不知道为什么失败。
+  # 前端 readError 读 detail，才能显示「jobCode 不能为空（例：java）」「文档 code 只能包含…」
+  # 这类具体中文，而不是只有 400 / "Bad Request"，用户不知道为什么失败。
   mvc:
     problemdetails:
       enabled: true
