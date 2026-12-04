@@ -69,6 +69,6 @@ class WorldbookControllerTest {
         worldbookService.importFromDisk();
         mockMvc.perform(get("/api/worldbooks/java"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.entryCount").value(100));
+                .andExpect(jsonPath("$.entryCount").value(104));
     }
 }
