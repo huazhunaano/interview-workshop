@@ -41,28 +41,67 @@
       </MenuItem>
 
       <MenuItem size="large" title="逐题复盘" icon="≡">
-        <div
-          v-for="(q, i) in record.questions"
-          :key="q.id"
-          class="mb-3 rounded-lg border border-white/10 bg-white/[0.04] p-3 last:mb-0"
-        >
-          <div class="flex items-start gap-2">
-            <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#79d9ff]/15 text-[11px] font-bold text-[#79d9ff]">
-              {{ i + 1 }}
-            </span>
-            <div class="min-w-0 flex-1 text-sm leading-relaxed text-white">{{ q.question }}</div>
-            <span class="shrink-0 text-sm font-bold text-[#79d9ff]">{{ q.score }}</span>
-          </div>
+        <div class="mb-3 flex justify-end">
+          <button
+            class="text-xs text-white/50 underline transition-colors hover:text-white"
+            :disabled="regenLoading"
+            @click="regenReviews"
+          >
+            {{ regenLoading ? "重新评估中…" : "重新生成逐题复盘" }}
+          </button>
+        </div>
 
-          <div class="mt-2 pl-8">
-            <p class="line-clamp-2 text-xs text-white/60">{{ q.comment }}</p>
-            <p class="mt-1.5 border-l-2 border-[#79d9ff] pl-2 text-xs leading-relaxed text-white/80">
-              建议：{{ q.suggest }}
-            </p>
+        <div v-if="evalQuestions.length" class="space-y-3">
+          <div
+            v-for="(q, i) in evalQuestions"
+            :key="'e' + i"
+            class="rounded-lg border border-white/10 bg-white/[0.04] p-3"
+          >
+            <div class="flex items-start gap-2">
+              <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#79d9ff]/15 text-[11px] font-bold text-[#79d9ff]">
+                {{ i + 1 }}
+              </span>
+              <div class="min-w-0 flex-1 text-sm leading-relaxed text-white">{{ q.question }}</div>
+              <span class="shrink-0 text-sm font-bold text-[#79d9ff]">{{ q.score }}</span>
+            </div>
+            <div class="mt-2 space-y-1.5 pl-8">
+              <p v-if="q.quote" class="border-l-2 border-white/25 pl-2 text-xs leading-relaxed text-white/70">
+                原话：{{ q.quote }}
+              </p>
+              <p v-if="q.comment" class="text-xs leading-relaxed text-white/60">{{ q.comment }}</p>
+              <p v-if="q.suggestion" class="border-l-2 border-[#79d9ff] pl-2 text-xs leading-relaxed text-white/80">
+                建议：{{ q.suggestion }}
+              </p>
+            </div>
           </div>
         </div>
 
-        <p v-if="!record.questions.length" class="py-10 text-center text-sm text-white/40">本场没有逐题记录</p>
+        <template v-else>
+          <div
+            v-for="(q, i) in record.questions"
+            :key="q.id"
+            class="mb-3 rounded-lg border border-white/10 bg-white/[0.04] p-3 last:mb-0"
+          >
+            <div class="flex items-start gap-2">
+              <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#79d9ff]/15 text-[11px] font-bold text-[#79d9ff]">
+                {{ i + 1 }}
+              </span>
+              <div class="min-w-0 flex-1 text-sm leading-relaxed text-white">{{ q.question }}</div>
+              <span class="shrink-0 text-sm font-bold text-[#79d9ff]">{{ q.score }}</span>
+            </div>
+
+            <div class="mt-2 pl-8">
+              <p class="line-clamp-2 text-xs text-white/60">{{ q.comment }}</p>
+              <p class="mt-1.5 border-l-2 border-[#79d9ff] pl-2 text-xs leading-relaxed text-white/80">
+                建议：{{ q.suggest }}
+              </p>
+            </div>
+          </div>
+
+          <p v-if="!record.questions.length" class="py-10 text-center text-sm text-white/40">
+            本场没有逐题记录，可点右上角「重新生成逐题复盘」
+          </p>
+        </template>
       </MenuItem>
 
       <MenuItem v-if="highlights.length" size="small" title="亮点" icon="✓">
@@ -179,6 +218,24 @@ async function loadRemoteRecord() {
 const evaluation = ref<EvaluationResult | null>(null);
 const evalLoading = ref(false);
 const evalError = ref("");
+/** AI 评估里的逐题复盘；为空时退回本地存档的逐题明细 */
+const evalQuestions = computed(() => evaluation.value?.questions ?? []);
+const regenLoading = ref(false);
+
+/** 重新跑一次评估，补齐「原话摘录 + 单题建议」（issue #6） */
+async function regenReviews() {
+  const id = sid.value;
+  if (id === null || regenLoading.value) return;
+  regenLoading.value = true;
+  evalError.value = "";
+  try {
+    evaluation.value = await runEvaluation(id);
+  } catch (e) {
+    evalError.value = e instanceof Error ? e.message : "评估失败";
+  } finally {
+    regenLoading.value = false;
+  }
+}
 
 /**
  * 拉评估：有就直接显示，404（还没评估过）就自动跑一次。
